@@ -1,0 +1,68 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function myEmpresaId() { return userData().empresaId; }
+    function myRole()      { return userData().role; }
+    function isAuthed()    { return request.auth != null; }
+    function isMember(eId) { return isAuthed() && myEmpresaId() == eId; }
+    function isWriter(eId) { return isMember(eId) && myRole() in ['admin','socio']; }
+    function isAdmin(eId)  { return isMember(eId) && myRole() == 'admin'; }
+
+    match /users/{userId} {
+      allow read, create, update: if isAuthed() && request.auth.uid == userId;
+      allow delete: if false;
+    }
+
+    match /empresas/{empresaId} {
+      allow read:   if isAuthed() && myEmpresaId() == empresaId;
+      allow create: if isAuthed();
+      allow update: if isAdmin(empresaId);
+      allow delete: if false;
+    }
+
+    match /transacoes/{id} {
+      allow read:   if isAuthed() && isMember(resource.data.empresaId);
+      allow create: if isAuthed() && isWriter(request.resource.data.empresaId)
+                    && request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthed() && isWriter(resource.data.empresaId);
+      allow delete: if isAuthed() && isAdmin(resource.data.empresaId);
+    }
+
+    match /clientes/{id} {
+      allow read:   if isAuthed() && isMember(resource.data.empresaId);
+      allow create: if isAuthed() && isWriter(request.resource.data.empresaId);
+      allow update: if isAuthed() && isWriter(resource.data.empresaId);
+      allow delete: if isAuthed() && isAdmin(resource.data.empresaId);
+    }
+
+    match /fornecedores/{id} {
+      allow read:   if isAuthed() && isMember(resource.data.empresaId);
+      allow create: if isAuthed() && isWriter(request.resource.data.empresaId);
+      allow update: if isAuthed() && isWriter(resource.data.empresaId);
+      allow delete: if isAuthed() && isAdmin(resource.data.empresaId);
+    }
+
+    match /retiradas/{id} {
+      allow read:   if isAuthed() && isMember(resource.data.empresaId);
+      allow create: if isAuthed() && isWriter(request.resource.data.empresaId)
+                    && request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthed() && isAdmin(resource.data.empresaId);
+      allow delete: if isAuthed() && isAdmin(resource.data.empresaId);
+    }
+
+    match /metas/{id} {
+      allow read:   if isAuthed() && isMember(resource.data.empresaId);
+      allow create: if isAuthed() && isWriter(request.resource.data.empresaId);
+      allow update: if isAuthed() && isWriter(resource.data.empresaId);
+      allow delete: if isAuthed() && isAdmin(resource.data.empresaId);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
